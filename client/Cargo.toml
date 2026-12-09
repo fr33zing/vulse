@@ -1,0 +1,29 @@
+[package]
+name = "game"
+version = "0.1.0"
+edition = "2024"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.maxopt]
+inherits = "release"
+lto = true
+panic = "abort"
+strip = "debuginfo"
+opt-level = 3
+codegen-units = 1
+incremental = false
+debug = false
+
+[dependencies]
+vulse_bsp = { path = "../vulse_bsp" }
+anyhow = "1.0.105"
+avian3d = "0.8.0"
+log = { version = "*", features = ["max_level_debug", "release_max_level_warn"] }
+bevy = { version = "0.20.1", features = ["bevy_camera_controller", "free_camera"] }
+clap = { version = "4.6.10", features = ["derive"] }
+
