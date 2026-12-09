@@ -23,10 +23,6 @@ use crate::{
     mesh_bsp, BspMaterial,
 };
 
-//
-// BSP
-//
-
 #[derive(Asset, TypePath, Debug)]
 pub struct Bsp {
     pub data: BspData,
@@ -48,79 +44,18 @@ impl AssetLoader for BspLoader {
         _settings: &(),
         _load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        //
-        // BSP
-        //
-
         let mut bsp_buf = Vec::new();
         reader.read_to_end(&mut bsp_buf).await?;
-        let bsp = qbsp::BspData::parse(BspParseInput {
+        let bsp = BspData::parse(BspParseInput {
             bsp: &bsp_buf,
             lit: None,
             settings: BspParseSettings::default(),
         })?;
 
         let meshes = mesh_bsp(&bsp);
-
         let mut texture_matrix = TextureMatrix::default();
 
         load_embedded_textures(&bsp, &mut texture_matrix);
-
-        // let mut texture_names = HashMap::<String, usize>::new();
-        // data.textures.iter().enumerate().for_each(|(id, texture)| {
-        //     if let Some(texture) = texture {
-        //         texture_names.insert(texture.header.name.to_string(), id);
-        //     }
-        // });
-
-        //
-        // WAD
-        //
-
-        // let mut wad_src = File::open("/home/dylan/quakedev/wad/start.wad")?;
-        // let mut textures = HashMap::<String, quake_util::lump::Image>::new();
-        // let mut palette: Option<Vec<[u8; 3]>> = None;
-
-        // let Ok((mut parser, _warnings)) = quake_util::wad::Parser::new(&mut wad_src) else {
-        //     bail!("Error loading WAD");
-        // };
-
-        // // TODO magic numbers
-        // for (name, entry) in parser.directory() {
-        //     match entry.kind() {
-        //         64 => {
-        //             let p = parser.parse_palette(&entry)?;
-        //             palette = Some(p.to_vec());
-        //         }
-        //         68 if texture_names.contains_key(&name) => {
-        //             let miptex = parser.parse_mip_texture(&entry)?;
-        //             let image = miptex.mip(0);
-        //             textures.insert(name.to_owned(), image.clone());
-        //             println!("loaded texture {name}");
-        //         }
-        //         _ => {}
-        //     }
-        // }
-
-        // let Some(palette) = palette else {
-        //     bail!("no palette");
-        // };
-
-        // for (name, texture) in textures {
-        //     let data = texture
-        //         .pixels()
-        //         .iter()
-        //         .flat_map(|color_id| {
-        //             let c = palette[*color_id as usize];
-        //             [c[0], c[1], c[2], 255]
-        //         })
-        //         .collect();
-
-        //     let id = *texture_names.get(&name).expect("missing texture");
-        //     if let Err(e) = texture_matrix.insert(id, data, texture.width()) {
-        //         warn!("failed to load texture \"{name}\" - {e}");
-        //     };
-        // }
 
         let asset = Bsp {
             data: bsp,

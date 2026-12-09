@@ -36,34 +36,9 @@ fn fragment(
 
     pbr_input.material.base_color = sample(matrix_id, mesh.uv);
     pbr_input.material.perceptual_roughness = 1.0;
-    // pbr_input.material.reflectance = 0.0;
 
-    //
-    // Bullshit below
-    //
-
-    @if(VERTEX_COLORS)
-    pbr_input.material.base_color = pbr_input.material.base_color * mesh.color;
     pbr_input.is_orthographic = view.clip_from_view[3].w == 1.0;
     pbr_input.N = normalize(pbr_input.world_normal);
-
-    @if(VERTEX_TANGENTS) {
-        let Nt = textureSampleBias(
-            pbr_bindings::normal_map_texture,
-            pbr_bindings::normal_map_sampler,
-            mesh.uv,
-            view.mip_bias
-        ).rgb;
-        let TBN = fns::calculate_tbn_mikktspace(mesh.world_normal, mesh.world_tangent);
-        pbr_input.N = fns::apply_normal_mapping(
-            pbr_input.material.flags,
-            TBN,
-            double_sided,
-            is_front,
-            Nt,
-        );
-    }
-
     pbr_input.V = fns::calculate_view(mesh.world_position, pbr_input.is_orthographic);
 
     return fns::apply_pbr_lighting(pbr_input);

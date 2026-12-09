@@ -24,6 +24,10 @@ pub struct BspMeshParts {
     pub material_parts: BspMaterialParts,
 }
 
+const SCALE: Vec3 = Vec3::splat(1.0 / 39.37008);
+const ROTATION_AXIS: Vec3 = Vec3::X;
+const ROTATION: f32 = PI / -2.0;
+
 pub fn mesh_bsp(bsp: &BspData) -> Vec<(Mesh, BspMaterialParts)> {
     bsp.models
         .iter()
@@ -42,9 +46,8 @@ pub fn mesh_bsp(bsp: &BspData) -> Vec<(Mesh, BspMaterialParts)> {
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, parts.normals)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, parts.uvs)
             .with_inserted_indices(Indices::U32(parts.indices))
-            .scaled_by(Vec3::ONE / 39.0)
-            .rotated_by(Quat::from_axis_angle(Vec3::Y, PI))
-            .rotated_by(Quat::from_axis_angle(Vec3::X, 0.5 * PI))
+            .scaled_by(SCALE)
+            .rotated_by(Quat::from_axis_angle(ROTATION_AXIS, ROTATION))
             .compressed_mesh(&MeshCompressionArgs::regular())
             .unwrap();
 

@@ -12,7 +12,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use crate::plugin::MATERIAL_SHADER_ASSET_PATH;
+const MATERIAL_SHADER_ASSET_PATH: &str = "embedded://vulse_bsp/bsp_material.wesl";
 
 pub struct BspMaterialPlugin;
 
@@ -114,7 +114,7 @@ const TEXTURE_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 #[derive(Debug, Default)]
 pub struct TextureArray {
     data: Vec<u8>,
-    textures: Vec<(String, u32)>, // name, id
+    textures: Vec<(String, u32)>, // (name, id)
 }
 
 #[derive(Debug)]
