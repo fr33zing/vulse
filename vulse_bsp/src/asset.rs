@@ -1,12 +1,12 @@
 use std::{
     fs::File,
     io::{Cursor, Read},
+    mem,
     path::PathBuf,
 };
 
-use anyhow::bail;
 use bevy::{
-    asset::{io::Reader, Asset, AssetLoader, LoadContext, RenderAssetUsages},
+    asset::{io::Reader, Asset, AssetLoader, Handle, LoadContext, LoadedAsset, RenderAssetUsages},
     color::Color,
     image::Image,
     log::warn,
@@ -14,7 +14,10 @@ use bevy::{
     pbr::StandardMaterial,
     platform::collections::{HashMap, HashSet},
     reflect::TypePath,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    render::{
+        render_resource::{Extent3d, TextureDimension, TextureFormat},
+        storage::ShaderBuffer,
+    },
 };
 use qbsp::{BspData, BspParseInput, BspParseSettings, QUAKE_PALETTE};
 
@@ -26,8 +29,7 @@ use crate::{
 #[derive(Asset, TypePath, Debug)]
 pub struct Bsp {
     pub data: BspData,
-    pub meshes: Vec<(Mesh, BspMaterialParts)>,
-    pub textures: TextureMatrix,
+    pub meshes: Vec<(Handle<Mesh>, Handle<BspMaterial>)>,
 }
 
 #[derive(Default, TypePath)]
@@ -42,7 +44,7 @@ impl AssetLoader for BspLoader {
         &self,
         reader: &mut dyn Reader,
         _settings: &(),
-        _load_context: &mut LoadContext<'_>,
+        load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let mut bsp_buf = Vec::new();
         reader.read_to_end(&mut bsp_buf).await?;
@@ -57,11 +59,49 @@ impl AssetLoader for BspLoader {
 
         load_embedded_textures(&bsp, &mut texture_matrix);
 
-        let asset = Bsp {
-            data: bsp,
-            meshes,
-            textures: texture_matrix,
-        };
+        let texture_id_to_matrix_id = subasset(
+            load_context,
+            ("ShaderBuffer", 0, 0),
+            ShaderBuffer::from(mem::take(&mut texture_matrix.ids)),
+        );
+        let textures = texture_matrix
+            .finalize()
+            .into_iter()
+            .enumerate()
+            .map(|(i, image)| subasset(load_context, ("TextureColumn", 0, i), image))
+            .collect::<Vec<_>>();
+        let meshes = meshes
+            .into_iter()
+            .enumerate()
+            .map(|(i, mesh)| {
+                let texture_indices = subasset(
+                    load_context,
+                    ("ShaderBuffer", 1, i),
+                    ShaderBuffer::from(mesh.1.texture_indices),
+                );
+                let texture_flags = subasset(
+                    load_context,
+                    ("ShaderBuffer", 2, i),
+                    ShaderBuffer::from(mesh.1.texture_flags),
+                );
+
+                (
+                    subasset(load_context, ("Mesh", 0, i), mesh.0),
+                    subasset(
+                        load_context,
+                        ("Material", 0, i),
+                        BspMaterial::new(
+                            &texture_indices,
+                            &texture_flags,
+                            &texture_id_to_matrix_id,
+                            textures.as_slice(),
+                        ),
+                    ),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let asset = Bsp { data: bsp, meshes };
 
         Ok(asset)
     }
@@ -69,6 +109,15 @@ impl AssetLoader for BspLoader {
     fn extensions(&self) -> &[&str] {
         &["bsp"]
     }
+}
+
+fn subasset<A: Asset>(
+    load_context: &mut LoadContext<'_>,
+    (kind, i, j): (&str, usize, usize),
+    asset: A,
+) -> Handle<A> {
+    let label = format!("{}#{kind}{i}_{j}", load_context.path());
+    load_context.add_labeled_asset(label, asset)
 }
 
 fn indexed_to_rgbau8(texture_name: &str, palette: &[[u8; 3]], data: &[u8]) -> Vec<u8> {

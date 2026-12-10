@@ -11,7 +11,7 @@ use bevy::{
 #[derive(Component)]
 pub struct BspScene {
     pub data: Handle<Bsp>,
-    pub spawned: bool,
+    pub spawned: bool, // HACK
 }
 
 pub struct BspScenePlugin;
@@ -24,37 +24,21 @@ impl Plugin for BspScenePlugin {
 
 fn spawn_scenes(
     mut commands: Commands,
-    mut bsp_assets: ResMut<Assets<Bsp>>,
-    mut meshes_assets: ResMut<Assets<Mesh>>,
-    mut material_assets: ResMut<Assets<BspMaterial>>,
+    bsp_assets: Res<Assets<Bsp>>,
     mut bsps: Query<(Entity, &mut BspScene), Without<Mesh3d>>,
-    mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut images: ResMut<Assets<Image>>,
 ) {
-    let empty_mesh = Mesh::new(default(), default());
-
     for (entity, mut bsp_scene) in bsps.iter_mut() {
-        if !bsp_scene.spawned {
-            if let Some(mut bsp) = bsp_assets.remove(&bsp_scene.data) {
-                bsp_scene.spawned = true;
+        if bsp_scene.spawned {
+            continue;
+        }
+        let Some(bsp) = bsp_assets.get(&bsp_scene.data) else {
+            continue;
+        };
 
-                for (mesh, material_parts) in &mut bsp.meshes {
-                    let material = BspMaterial::new(
-                        &mut buffers,
-                        &mut images,
-                        material_parts,
-                        &mut bsp.textures,
-                    );
-                    let mesh = mem::replace(mesh, empty_mesh.clone());
+        bsp_scene.spawned = true;
 
-                    commands.spawn((
-                        Mesh3d(meshes_assets.add(mesh)),
-                        MeshMaterial3d(material_assets.add(material)),
-                    ));
-
-                    break; // HACK only spawn first model (worldspawn)
-                }
-            }
+        for (mesh, material) in bsp.meshes.clone() {
+            commands.spawn((Mesh3d(mesh), MeshMaterial3d(material)));
         }
     }
 }

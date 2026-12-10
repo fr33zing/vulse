@@ -68,33 +68,22 @@ impl Material for BspMaterial {
 
 impl BspMaterial {
     pub fn new(
-        buffers: &mut ResMut<Assets<ShaderBuffer>>,
-        images: &mut ResMut<Assets<Image>>,
-        parts: &mut BspMaterialParts,
-        textures: &mut TextureMatrix,
+        texture_indices: &Handle<ShaderBuffer>,
+        texture_flags: &Handle<ShaderBuffer>,
+        texture_id_to_matrix_id: &Handle<ShaderBuffer>,
+        images: &[Handle<Image>],
     ) -> Self {
-        Self::try_new(buffers, images, parts, textures).expect("fuck")
-    }
+        Self {
+            texture_indices: texture_indices.clone(),
+            texture_flags: texture_indices.clone(),
+            texture_id_to_matrix_id: texture_id_to_matrix_id.clone(),
 
-    pub fn try_new(
-        buffers: &mut ResMut<Assets<ShaderBuffer>>,
-        images: &mut ResMut<Assets<Image>>,
-        parts: &mut BspMaterialParts,
-        textures: &mut TextureMatrix,
-    ) -> anyhow::Result<Self> {
-        let mut result = textures.finalize();
-
-        Ok(Self {
-            texture_indices: buffers.add(ShaderBuffer::from(mem::take(&mut parts.texture_indices))),
-            texture_flags: buffers.add(ShaderBuffer::from(mem::take(&mut parts.texture_flags))),
-            texture_id_to_matrix_id: buffers.add(ShaderBuffer::from(textures.ids.clone())),
-
-            textures256: images.add(result.pop().unwrap()),
-            textures128: images.add(result.pop().unwrap()),
-            textures64: images.add(result.pop().unwrap()),
-            textures32: images.add(result.pop().unwrap()),
-            textures16: images.add(result.pop().unwrap()),
-        })
+            textures16: images[0].clone(),
+            textures32: images[1].clone(),
+            textures64: images[2].clone(),
+            textures128: images[3].clone(),
+            textures256: images[4].clone(),
+        }
     }
 }
 
@@ -111,13 +100,13 @@ const MAX_WIDTH: u32 = 2u32.pow(MAX_EXPONENT as u32);
 const PIXEL_SIZE: usize = 4;
 const TEXTURE_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct TextureArray {
     data: Vec<u8>,
     textures: Vec<(String, u32)>, // (name, id)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct TextureMatrix {
     pub columns: [TextureArray; COLUMNS],
     pub ids: Vec<UVec2>,
