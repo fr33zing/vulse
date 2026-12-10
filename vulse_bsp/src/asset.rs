@@ -21,10 +21,7 @@ use bevy::{
 };
 use qbsp::{BspData, BspParseInput, BspParseSettings, QUAKE_PALETTE};
 
-use crate::{
-    material::{BspMaterialParts, TextureMatrix},
-    mesh_bsp, BspMaterial,
-};
+use crate::{material::BspMaterialParts, mesh_bsp, texture::TextureMatrix, BspMaterial};
 
 #[derive(Asset, TypePath, Debug)]
 pub struct Bsp {

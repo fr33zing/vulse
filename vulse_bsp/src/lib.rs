@@ -3,6 +3,7 @@ mod material;
 mod mesh;
 mod plugin;
 mod scene;
+mod texture;
 
 pub use asset::Bsp;
 pub use material::BspMaterial;

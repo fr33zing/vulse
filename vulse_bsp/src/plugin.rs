@@ -10,7 +10,7 @@ pub struct BspPlugin;
 
 impl Plugin for BspPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "bsp_material.wesl");
+        embedded_asset!(app, "shader/bsp_material.wesl");
 
         app.add_plugins((BspMaterialPlugin, BspScenePlugin))
             .init_asset::<Bsp>()
