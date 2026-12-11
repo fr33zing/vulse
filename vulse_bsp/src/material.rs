@@ -4,13 +4,17 @@ use anyhow::{anyhow, ensure};
 use bevy::{
     asset::RenderAssetUsages,
     color::palettes::css,
+    material::{descriptor::RenderPipelineDescriptor, specialize::SpecializedMeshPipelineError},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
-        render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat},
+        render_resource::{AsBindGroup, Extent3d, Face::Back, TextureDimension, TextureFormat},
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
 };
+use qbsp::data::texture::BspSurfaceFlags;
 
 const MATERIAL_SHADER_ASSET_PATH: &str = "embedded://vulse_bsp/shader/bsp_material.wesl";
 
@@ -26,7 +30,10 @@ impl Plugin for BspMaterialPlugin {
 pub struct BspMaterialParts {
     pub texture_indices: Vec<u32>,
     pub texture_flags: Vec<u32>,
+    pub special_texture_kinds: Vec<u32>,
 }
+
+// TODO pack texture flags and special texture kind?
 
 #[derive(Default, Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub struct BspMaterial {
@@ -35,18 +42,20 @@ pub struct BspMaterial {
     #[storage(1, read_only)]
     texture_flags: Handle<ShaderBuffer>,
     #[storage(2, read_only)]
+    special_texture_kinds: Handle<ShaderBuffer>,
+    #[storage(3, read_only)]
     texture_id_to_matrix_id: Handle<ShaderBuffer>,
 
-    #[sampler(3)]
-    #[texture(4, dimension = "2d_array")]
-    textures16: Handle<Image>,
+    #[sampler(4)]
     #[texture(5, dimension = "2d_array")]
-    textures32: Handle<Image>,
+    textures16: Handle<Image>,
     #[texture(6, dimension = "2d_array")]
-    textures64: Handle<Image>,
+    textures32: Handle<Image>,
     #[texture(7, dimension = "2d_array")]
-    textures128: Handle<Image>,
+    textures64: Handle<Image>,
     #[texture(8, dimension = "2d_array")]
+    textures128: Handle<Image>,
+    #[texture(9, dimension = "2d_array")]
     textures256: Handle<Image>,
 }
 
@@ -54,7 +63,6 @@ impl Material for BspMaterial {
     fn fragment_shader() -> ShaderRef {
         MATERIAL_SHADER_ASSET_PATH.into()
     }
-
     fn enable_prepass() -> bool {
         false
     }
@@ -64,18 +72,31 @@ impl Material for BspMaterial {
     fn enable_oit() -> bool {
         false
     }
+
+    fn specialize(
+        pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = Some(Back);
+
+        Ok(())
+    }
 }
 
 impl BspMaterial {
     pub fn new(
         texture_indices: &Handle<ShaderBuffer>,
         texture_flags: &Handle<ShaderBuffer>,
+        special_texture_kinds: &Handle<ShaderBuffer>,
         texture_id_to_matrix_id: &Handle<ShaderBuffer>,
         images: &[Handle<Image>],
     ) -> Self {
         Self {
             texture_indices: texture_indices.clone(),
-            texture_flags: texture_indices.clone(),
+            texture_flags: texture_flags.clone(),
+            special_texture_kinds: special_texture_kinds.clone(),
             texture_id_to_matrix_id: texture_id_to_matrix_id.clone(),
 
             textures16: images[0].clone(),

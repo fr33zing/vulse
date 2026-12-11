@@ -5686,6 +5686,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bevy",
+ "bytemuck",
  "ogre",
  "qbsp",
  "serde",

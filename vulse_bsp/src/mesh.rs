@@ -7,12 +7,22 @@ use bevy::{
     mesh::{Indices, Mesh, MeshCompressionArgs, PrimitiveTopology},
 };
 use qbsp::{
-    data::{BspEdge, BspFace},
+    data::{
+        texture::{BspSurfaceFlags, BspTextureHeader},
+        BspEdge, BspFace, BspTexInfo,
+    },
     mesh::lightmap::{ComputeLightmapSettings, DefaultLightmapPacker, PerStyleLightmapPacker},
     BspData,
 };
 
 use crate::material::BspMaterialParts;
+
+#[repr(u32)]
+enum SpecialTextureKind {
+    Normal = 0,
+    Liquid = 1,
+    Sky = 2,
+}
 
 #[derive(Default)]
 pub struct BspMeshParts {
@@ -64,11 +74,13 @@ fn mesh_face(bsp: &BspData, face: &BspFace, parts: &mut BspMeshParts) {
     }
 
     let texture_info = &bsp.tex_info[face.texture_info_idx.0 as usize];
-    let texture_size = texture_info
+    let texture_header = texture_info
         .texture_idx
         .and_then(|idx| bsp.textures.get(idx as usize))
         .and_then(|tex| tex.as_ref())
-        .map(|tex| Vec2::new(tex.header.width as f32, tex.header.height as f32))
+        .map(|tex| &tex.header);
+    let texture_size = texture_header
+        .map(|tex| Vec2::new(tex.width as f32, tex.height as f32))
         .unwrap_or(Vec2::ONE);
 
     for vert in face.vertices(&bsp) {
@@ -94,5 +106,27 @@ fn mesh_face(bsp: &BspData, face: &BspFace, parts: &mut BspMeshParts) {
             .material_parts
             .texture_indices
             .push(texture_info.texture_idx.0.unwrap_or(0));
+        parts
+            .material_parts
+            .special_texture_kinds
+            .push(surface_flags_from_texture_name(texture_header) as u32);
+    }
+}
+
+fn surface_flags_from_texture_name(
+    texture_header: Option<&BspTextureHeader>,
+) -> SpecialTextureKind {
+    let Some(texture_header) = texture_header else {
+        return SpecialTextureKind::Normal;
+    };
+
+    let name = texture_header.name.as_str();
+
+    if name.starts_with("*") {
+        SpecialTextureKind::Liquid
+    } else if name.starts_with("sky") {
+        SpecialTextureKind::Sky
+    } else {
+        SpecialTextureKind::Normal
     }
 }

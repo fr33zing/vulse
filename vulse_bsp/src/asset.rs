@@ -43,64 +43,42 @@ impl AssetLoader for BspLoader {
         _settings: &(),
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
-        let mut bsp_buf = Vec::new();
-        reader.read_to_end(&mut bsp_buf).await?;
-        let bsp = BspData::parse(BspParseInput {
-            bsp: &bsp_buf,
-            lit: None,
-            settings: BspParseSettings::default(),
-        })?;
-
+        let bsp = load_bsp(reader).await?;
         let meshes = mesh_bsp(&bsp);
         let mut texture_matrix = TextureMatrix::default();
 
         load_embedded_textures(&bsp, &mut texture_matrix);
 
-        let texture_id_to_matrix_id = subasset(
-            load_context,
-            ("ShaderBuffer", 0, 0),
-            ShaderBuffer::from(mem::take(&mut texture_matrix.ids)),
-        );
+        let texture_id_to_matrix_id =
+            shader_buffer((0, 0), mem::take(&mut texture_matrix.ids), load_context);
         let textures = texture_matrix
             .finalize()
             .into_iter()
             .enumerate()
-            .map(|(i, image)| subasset(load_context, ("TextureColumn", 0, i), image))
+            .map(|(i, image)| subasset(("TextureColumn", 0, i), image, load_context))
             .collect::<Vec<_>>();
         let meshes = meshes
             .into_iter()
             .enumerate()
-            .map(|(i, mesh)| {
-                let texture_indices = subasset(
+            .map(|(j, (mesh, parts))| {
+                let mesh = subasset(("Mesh", 0, j), mesh, load_context);
+                let material = subasset(
+                    ("Material", 0, j),
+                    BspMaterial::new(
+                        &shader_buffer((1, j), parts.texture_indices, load_context),
+                        &shader_buffer((2, j), parts.texture_flags, load_context),
+                        &shader_buffer((3, j), parts.special_texture_kinds, load_context),
+                        &texture_id_to_matrix_id,
+                        textures.as_slice(),
+                    ),
                     load_context,
-                    ("ShaderBuffer", 1, i),
-                    ShaderBuffer::from(mesh.1.texture_indices),
-                );
-                let texture_flags = subasset(
-                    load_context,
-                    ("ShaderBuffer", 2, i),
-                    ShaderBuffer::from(mesh.1.texture_flags),
                 );
 
-                (
-                    subasset(load_context, ("Mesh", 0, i), mesh.0),
-                    subasset(
-                        load_context,
-                        ("Material", 0, i),
-                        BspMaterial::new(
-                            &texture_indices,
-                            &texture_flags,
-                            &texture_id_to_matrix_id,
-                            textures.as_slice(),
-                        ),
-                    ),
-                )
+                (mesh, material)
             })
             .collect::<Vec<_>>();
 
-        let asset = Bsp { data: bsp, meshes };
-
-        Ok(asset)
+        Ok(Bsp { data: bsp, meshes })
     }
 
     fn extensions(&self) -> &[&str] {
@@ -108,13 +86,35 @@ impl AssetLoader for BspLoader {
     }
 }
 
+async fn load_bsp(reader: &mut dyn Reader) -> anyhow::Result<BspData> {
+    let mut bsp_buf = Vec::new();
+    reader.read_to_end(&mut bsp_buf).await?;
+    Ok(BspData::parse(BspParseInput {
+        bsp: &bsp_buf,
+        lit: None,
+        settings: BspParseSettings::default(),
+    })?)
+}
+
 fn subasset<A: Asset>(
-    load_context: &mut LoadContext<'_>,
     (kind, i, j): (&str, usize, usize),
     asset: A,
+    load_context: &mut LoadContext<'_>,
 ) -> Handle<A> {
     let label = format!("{}#{kind}{i}_{j}", load_context.path());
     load_context.add_labeled_asset(label, asset)
+}
+
+fn shader_buffer<T: bytemuck::NoUninit>(
+    (i, j): (usize, usize),
+    buf: Vec<T>,
+    load_context: &mut LoadContext<'_>,
+) -> Handle<ShaderBuffer> {
+    subasset(
+        ("ShaderBuffer", i, j),
+        ShaderBuffer::from(buf),
+        load_context,
+    )
 }
 
 fn indexed_to_rgbau8(texture_name: &str, palette: &[[u8; 3]], data: &[u8]) -> Vec<u8> {
