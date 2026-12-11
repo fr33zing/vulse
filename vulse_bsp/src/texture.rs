@@ -1,9 +1,10 @@
 use std::mem;
 
+use anyhow::ensure;
 use bevy::{
     asset::RenderAssetUsages,
     image::Image,
-    math::UVec2,
+    math::{UVec2, Vec2},
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
@@ -26,6 +27,7 @@ pub struct TextureArray {
 pub struct TextureMatrix {
     pub columns: [TextureArray; COLUMNS],
     pub ids: Vec<UVec2>,
+    pub uv_scales: Vec<Vec2>,
 }
 
 impl Default for TextureMatrix {
@@ -38,6 +40,7 @@ impl Default for TextureMatrix {
                 }
             }; COLUMNS],
             ids: Vec::new(),
+            uv_scales: Vec::new(),
         };
 
         let pixels = [255, 0, 255, 255, 20, 20, 20, 255];
@@ -60,28 +63,52 @@ impl TextureMatrix {
         exponent - MIN_EXPONENT as u32
     }
 
-    fn associate(&mut self, id: usize, matrix_pos: UVec2) {
+    fn associate(&mut self, id: usize, matrix_pos: UVec2, uv_scale: Vec2) {
         const ALLOCATE_EXTRA: usize = 8;
         if id >= self.ids.len() {
             self.ids.resize(id + ALLOCATE_EXTRA, UVec2::ZERO);
+            self.uv_scales.resize(id + ALLOCATE_EXTRA, Vec2::ZERO);
         }
         self.ids[id] = matrix_pos;
+        self.uv_scales[id] = uv_scale;
     }
 
     pub fn record_missing(&mut self, id: usize, size: u32) {
         let column = Self::column(size);
-        self.associate(id, UVec2::new(column as u32, 0));
+        self.associate(id, UVec2::new(column as u32, 0), Vec2::ONE);
     }
 
-    pub fn insert(&mut self, id: usize, size: u32, mut texture: Vec<u8>) {
-        let column = Self::column(size);
-        let bytes_per_texture = size.pow(2) * PIXEL_SIZE as u32;
-        let texture_array = &mut self.columns[column as usize];
-        let row = texture_array.data.len() as u32 / bytes_per_texture;
+    pub fn insert(&mut self, id: usize, width: usize, height: usize, mut texture: Vec<u8>) {
+        let mut uv_scale = Vec2::ONE;
+        let mut size = width.max(height);
 
-        texture.resize(bytes_per_texture as usize, 0);
+        if width != height || !size.is_power_of_two() {
+            let from_size = size;
+            size = size.next_power_of_two();
+            uv_scale = Vec2::new(width as f32, height as f32) / size as f32;
+
+            texture = (0..size * size)
+                .flat_map(|to_i| {
+                    let (to_x, to_y) = (to_i % size, to_i / size);
+                    let (from_x, from_y) = (to_x % width, to_y % height);
+                    let from_i = ((from_x + width * from_y) * 4) as usize;
+                    [
+                        texture[from_i],
+                        texture[from_i + 1],
+                        texture[from_i + 2],
+                        255,
+                    ]
+                })
+                .collect();
+        }
+
+        let column = Self::column(size as u32);
+        let bytes_per_texture = size.pow(2) as usize * PIXEL_SIZE;
+        let texture_array = &mut self.columns[column as usize];
+        let row = (texture_array.data.len() / bytes_per_texture) as u32;
+
         texture_array.data.append(&mut texture);
-        self.associate(id, UVec2::new(column, row));
+        self.associate(id, UVec2::new(column, row), uv_scale);
     }
 
     pub fn finalize(&mut self) -> Vec<Image> {

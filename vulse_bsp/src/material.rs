@@ -45,17 +45,19 @@ pub struct BspMaterial {
     special_texture_kinds: Handle<ShaderBuffer>,
     #[storage(3, read_only)]
     texture_id_to_matrix_id: Handle<ShaderBuffer>,
+    #[storage(4, read_only)]
+    texture_id_to_uv_scale: Handle<ShaderBuffer>,
 
-    #[sampler(4)]
-    #[texture(5, dimension = "2d_array")]
-    textures16: Handle<Image>,
+    #[sampler(5)]
     #[texture(6, dimension = "2d_array")]
-    textures32: Handle<Image>,
+    textures16: Handle<Image>,
     #[texture(7, dimension = "2d_array")]
-    textures64: Handle<Image>,
+    textures32: Handle<Image>,
     #[texture(8, dimension = "2d_array")]
-    textures128: Handle<Image>,
+    textures64: Handle<Image>,
     #[texture(9, dimension = "2d_array")]
+    textures128: Handle<Image>,
+    #[texture(10, dimension = "2d_array")]
     textures256: Handle<Image>,
 }
 
@@ -91,6 +93,7 @@ impl BspMaterial {
         texture_flags: &Handle<ShaderBuffer>,
         special_texture_kinds: &Handle<ShaderBuffer>,
         texture_id_to_matrix_id: &Handle<ShaderBuffer>,
+        texture_id_to_uv_scale: &Handle<ShaderBuffer>,
         images: &[Handle<Image>],
     ) -> Self {
         Self {
@@ -98,6 +101,7 @@ impl BspMaterial {
             texture_flags: texture_flags.clone(),
             special_texture_kinds: special_texture_kinds.clone(),
             texture_id_to_matrix_id: texture_id_to_matrix_id.clone(),
+            texture_id_to_uv_scale: texture_id_to_uv_scale.clone(),
 
             textures16: images[0].clone(),
             textures32: images[1].clone(),

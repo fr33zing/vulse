@@ -11,13 +11,14 @@ enable primitive_index;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> texture_flags: array<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> special_texture_kinds: array<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var<storage, read> texture_id_to_matrix_id: array<vec2u>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var<storage, read> texture_id_to_uv_scale: array<vec2f>;
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(4) var texture_sampler: sampler;
-@group(constants::MATERIAL_BIND_GROUP) @binding(5) var textures16: texture_2d_array<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(6) var textures32: texture_2d_array<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(7) var textures64: texture_2d_array<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(8) var textures128: texture_2d_array<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(9) var textures256: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var texture_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var textures16: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var textures32: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var textures64: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var textures128: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(10) var textures256: texture_2d_array<f32>;
 
 const TEXTURE_NORMAL: u32 = 0;
 const TEXTURE_LIQUID: u32 = 1;
@@ -39,16 +40,16 @@ fn fragment(
     let texture_flags = texture_flags[primitive_index];
     let special_texture_kind = special_texture_kinds[primitive_index];
     let matrix_id = texture_id_to_matrix_id[texture_index];
+    let uv_scale = texture_id_to_uv_scale[texture_index];
 
     if special_texture_kind != TEXTURE_SKY {
-      pbr_input.material.base_color = sample(matrix_id, mesh.uv);
+      pbr_input.material.base_color = sample(matrix_id, mesh.uv * uv_scale);
     } else {
       // Placeholder sky
       let normal = normalize(pbr_input.V * vec3f(1.0, 3.0, 1.0));
       let uv = vec2f(dot(normal, vec3f(0, 0, 1)), dot(normal, vec3f(1, 0, 0)));
       pbr_input.material.base_color = vec4f(0.0, uv.x, uv.y, 1.0);
     }
-
 
     return pbr_functions::apply_pbr_lighting(pbr_input);
 }
