@@ -61,7 +61,8 @@ fn main() {
 }
 
 fn setup_lights(mut commands: Commands, mut ambient_light: ResMut<GlobalAmbientLight>) {
-    ambient_light.brightness = 256.0;
+    // ambient_light.color = Color::WHITE;
+    // ambient_light.brightness = 350.0;
 }
 
 fn update_lights(

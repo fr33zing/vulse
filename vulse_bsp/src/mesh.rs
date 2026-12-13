@@ -1,17 +1,29 @@
-use std::{f32::consts::PI, mem::swap};
+use std::{
+    collections::HashMap,
+    f32::consts::PI,
+    mem::{self, swap},
+};
 
 use bevy::{
     asset::RenderAssetUsages,
     color::Color,
+    image::{Image, ImageSampler},
     math::{DVec2, Quat, Vec2, Vec3, Vec4},
     mesh::{Indices, Mesh, MeshCompressionArgs, PrimitiveTopology},
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use qbsp::{
     data::{
         texture::{BspSurfaceFlags, BspTextureHeader},
         BspEdge, BspFace, BspTexInfo,
     },
-    mesh::lightmap::{ComputeLightmapSettings, DefaultLightmapPacker, PerStyleLightmapPacker},
+    image::GenericImageView,
+    mesh::lightmap::{
+        ComputeLightmapSettings, DefaultLightmapPacker, LightmapUvMap, PerSlotLightmapPacker,
+        PerStyleLightmapPacker,
+    },
+    smallvec::SmallVec,
+    util::quake_string_to_utf8,
     BspData,
 };
 
@@ -38,15 +50,23 @@ const SCALE: Vec3 = Vec3::splat(1.0 / 39.37008);
 const ROTATION_AXIS: Vec3 = Vec3::X;
 const ROTATION: f32 = PI / -2.0;
 
-pub fn mesh_bsp(bsp: &BspData) -> Vec<(Mesh, BspMaterialParts)> {
-    bsp.models
+fn parse_entities(data: &[u8]) {
+    for byte in data {}
+}
+
+pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<Image>) {
+    let lightmap = lightmap(bsp);
+    let (lightmap_image, lightmap_uvs) = lightmap.map_or((None, None), |(a, b)| (Some(a), Some(b)));
+
+    let meshes = bsp
+        .models
         .iter()
         .map(|model| {
             let mut parts = BspMeshParts::default();
 
-            (model.first_face..model.first_face + model.num_faces)
-                .map(|face_id| &bsp.faces[face_id as usize])
-                .for_each(|face| mesh_face(&bsp, face, &mut parts));
+            (model.first_face..model.first_face + model.num_faces).for_each(|face_index| {
+                mesh_face(&bsp, lightmap_uvs.as_ref(), face_index, &mut parts)
+            });
 
             let mesh = Mesh::new(
                 PrimitiveTopology::TriangleList,
@@ -55,18 +75,24 @@ pub fn mesh_bsp(bsp: &BspData) -> Vec<(Mesh, BspMaterialParts)> {
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, parts.positions)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, parts.normals)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, parts.uvs)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, parts.lightmap_uvs)
             .with_inserted_indices(Indices::U32(parts.indices))
             .scaled_by(SCALE)
-            .rotated_by(Quat::from_axis_angle(ROTATION_AXIS, ROTATION))
-            .compressed_mesh(&MeshCompressionArgs::regular())
-            .unwrap();
-
+            .rotated_by(Quat::from_axis_angle(ROTATION_AXIS, ROTATION));
             (mesh, parts.material_parts)
         })
-        .collect()
+        .collect();
+
+    (meshes, lightmap_image)
 }
 
-fn mesh_face(bsp: &BspData, face: &BspFace, parts: &mut BspMeshParts) {
+fn mesh_face(
+    bsp: &BspData,
+    lightmap_uvs: Option<&LightmapUvMap>,
+    face_index: u32,
+    parts: &mut BspMeshParts,
+) {
+    let face = bsp.faces[face_index as usize];
     let first_index = parts.positions.len() as u32;
     let mut normal = bsp.planes[face.plane_idx.0 as usize].normal;
     if face.plane_side.0 != 0 {
@@ -111,6 +137,13 @@ fn mesh_face(bsp: &BspData, face: &BspFace, parts: &mut BspMeshParts) {
             .special_texture_kinds
             .push(surface_flags_from_texture_name(texture_header) as u32);
     }
+
+    if let Some(uvs) = lightmap_uvs {
+        if let Some(uvs) = uvs.get(&face_index) {
+            assert_eq!(uvs.len(), face.num_edges.0 as usize);
+            parts.lightmap_uvs.extend(uvs);
+        }
+    }
 }
 
 fn surface_flags_from_texture_name(
@@ -129,4 +162,44 @@ fn surface_flags_from_texture_name(
     } else {
         SpecialTextureKind::Normal
     }
+}
+
+fn lightmap(bsp: &BspData) -> Option<(Image, HashMap<u32, SmallVec<[Vec2; 5]>>)> {
+    let mut lightmap_atlas =
+        bsp.compute_lightmap_atlas(PerSlotLightmapPacker::new(ComputeLightmapSettings {
+            max_width: 2048,
+            max_height: 2048,
+            ..Default::default()
+        }));
+
+    let Ok(mut lightmap_atlas) = lightmap_atlas else {
+        return None;
+    };
+
+    let mut lightmaps = Image::new_fill(
+        Extent3d {
+            width: lightmap_atlas.data.slots[0].width(),
+            height: lightmap_atlas.data.slots[0].height(),
+            depth_or_array_layers: lightmap_atlas.data.slots.len() as u32,
+        },
+        TextureDimension::D2,
+        // TODO move pixels instead of copying
+        &lightmap_atlas
+            .data
+            .slots
+            .iter()
+            .fold(Vec::new(), |mut acc, image| {
+                let pixels = image
+                    .pixels()
+                    .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], 255])
+                    .collect::<Vec<_>>();
+                acc.extend(pixels);
+                acc
+            }),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    lightmaps.sampler = ImageSampler::linear();
+
+    Some((lightmaps, lightmap_atlas.uvs))
 }

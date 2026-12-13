@@ -8,8 +8,9 @@ use std::{
 use bevy::{
     asset::{io::Reader, Asset, AssetLoader, Handle, LoadContext, LoadedAsset, RenderAssetUsages},
     color::Color,
-    image::Image,
+    image::{Image, ImageSampler},
     log::warn,
+    math::Vec2,
     mesh::Mesh,
     pbr::StandardMaterial,
     platform::collections::{HashMap, HashSet},
@@ -19,7 +20,10 @@ use bevy::{
         storage::ShaderBuffer,
     },
 };
-use qbsp::{BspData, BspParseInput, BspParseSettings, QUAKE_PALETTE};
+use qbsp::{
+    mesh::lightmap::{ComputeLightmapSettings, PerSlotLightmapPacker},
+    BspData, BspParseInput, BspParseSettings, QUAKE_PALETTE,
+};
 
 use crate::{material::BspMaterialParts, mesh_bsp, texture::TextureMatrix, BspMaterial};
 
@@ -44,7 +48,7 @@ impl AssetLoader for BspLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let bsp = load_bsp(reader).await?;
-        let meshes = mesh_bsp(&bsp);
+        let (meshes, lightmap) = mesh_bsp(&bsp);
         let mut texture_matrix = TextureMatrix::default();
 
         load_embedded_textures(&bsp, &mut texture_matrix);
@@ -62,6 +66,7 @@ impl AssetLoader for BspLoader {
             .enumerate()
             .map(|(i, image)| subasset(("TextureColumn", 0, i), image, load_context))
             .collect::<Vec<_>>();
+        let lightmap = subasset(("LightmapArray", 0, 0), lightmap.unwrap(), load_context);
         let meshes = meshes
             .into_iter()
             .enumerate()
@@ -76,6 +81,7 @@ impl AssetLoader for BspLoader {
                         &texture_id_to_matrix_id,
                         &texture_id_to_uv_scale,
                         textures.as_slice(),
+                        &lightmap,
                     ),
                     load_context,
                 );

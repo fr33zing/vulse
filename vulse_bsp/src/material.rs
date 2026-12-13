@@ -59,6 +59,10 @@ pub struct BspMaterial {
     textures128: Handle<Image>,
     #[texture(10, dimension = "2d_array")]
     textures256: Handle<Image>,
+
+    #[sampler(11)]
+    #[texture(12, dimension = "2d_array")]
+    lightmaps: Handle<Image>,
 }
 
 impl Material for BspMaterial {
@@ -95,6 +99,7 @@ impl BspMaterial {
         texture_id_to_matrix_id: &Handle<ShaderBuffer>,
         texture_id_to_uv_scale: &Handle<ShaderBuffer>,
         images: &[Handle<Image>],
+        lightmaps: &Handle<Image>,
     ) -> Self {
         Self {
             texture_indices: texture_indices.clone(),
@@ -108,6 +113,8 @@ impl BspMaterial {
             textures64: images[2].clone(),
             textures128: images[3].clone(),
             textures256: images[4].clone(),
+
+            lightmaps: lightmaps.clone(),
         }
     }
 }
