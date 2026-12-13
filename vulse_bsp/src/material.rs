@@ -56,7 +56,6 @@ pub struct BspMaterial {
     texture_flags: Handle<ShaderBuffer>,
     special_texture_kinds: Handle<ShaderBuffer>,
     texture_id_to_matrix_id: Handle<ShaderBuffer>,
-    texture_id_to_uv_scale: Handle<ShaderBuffer>,
     textures: Vec<Handle<Image>>,
 }
 
@@ -88,7 +87,6 @@ impl AsBindGroup for BspMaterial {
             self.texture_flags.clone(),
             self.special_texture_kinds.clone(),
             self.texture_id_to_matrix_id.clone(),
-            self.texture_id_to_uv_scale.clone(),
         ];
 
         let mut buffers = vec![];
@@ -133,7 +131,6 @@ impl AsBindGroup for BspMaterial {
                 buffer_bindings[1].clone(),
                 buffer_bindings[2].clone(),
                 buffer_bindings[3].clone(),
-                buffer_bindings[4].clone(),
                 &fallback_image.sampler,
                 &textures[..],
             )),
@@ -159,10 +156,9 @@ impl AsBindGroup for BspMaterial {
                 (1, storage_buffer_read_only::<u32>(false)),
                 (2, storage_buffer_read_only::<u32>(false)),
                 (3, storage_buffer_read_only::<UVec2>(false)),
-                (4, storage_buffer_read_only::<Vec2>(false)),
-                (5, sampler(SamplerBindingType::Filtering)),
+                (4, sampler(SamplerBindingType::Filtering)),
                 (
-                    6,
+                    5,
                     texture_2d_array(TextureSampleType::Float { filterable: true })
                         .count(NonZero::<u32>::new(MAX_TEXTURE_COUNT as u32).unwrap()),
                 ),
@@ -215,7 +211,6 @@ impl BspMaterial {
         texture_flags: &Handle<ShaderBuffer>,
         special_texture_kinds: &Handle<ShaderBuffer>,
         texture_id_to_matrix_id: &Handle<ShaderBuffer>,
-        texture_id_to_uv_scale: &Handle<ShaderBuffer>,
         images: &[Handle<Image>],
         lightmaps: &Handle<Image>,
     ) -> Self {
@@ -224,8 +219,6 @@ impl BspMaterial {
             texture_flags: texture_flags.clone(),
             special_texture_kinds: special_texture_kinds.clone(),
             texture_id_to_matrix_id: texture_id_to_matrix_id.clone(),
-            texture_id_to_uv_scale: texture_id_to_uv_scale.clone(),
-
             textures: images.to_vec(),
         }
     }

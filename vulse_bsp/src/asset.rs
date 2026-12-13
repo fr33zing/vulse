@@ -55,11 +55,6 @@ impl AssetLoader for BspLoader {
 
         let texture_id_to_matrix_id =
             shader_buffer((0, 0), mem::take(&mut texture_matrix.ids), load_context);
-        let texture_id_to_uv_scale = shader_buffer(
-            (1, 0),
-            mem::take(&mut texture_matrix.uv_scales),
-            load_context,
-        );
         let textures = texture_matrix
             .finalize()
             .into_iter()
@@ -79,7 +74,6 @@ impl AssetLoader for BspLoader {
                         &shader_buffer((3, j), parts.texture_flags, load_context),
                         &shader_buffer((4, j), parts.special_texture_kinds, load_context),
                         &texture_id_to_matrix_id,
-                        &texture_id_to_uv_scale,
                         textures.as_slice(),
                         &lightmap,
                     ),
@@ -143,7 +137,7 @@ fn indexed_to_rgbau8(texture_name: &str, palette: &[[u8; 3]], data: &[u8]) -> Ve
 fn load_embedded_textures(bsp: &BspData, texture_matrix: &mut TextureMatrix) {
     for (id, texture) in bsp.textures.iter().enumerate() {
         let Some(texture) = texture else {
-            texture_matrix.record_missing(id, 64);
+            texture_matrix.record_missing(id, (64, 64));
             continue;
         };
 
@@ -155,7 +149,7 @@ fn load_embedded_textures(bsp: &BspData, texture_matrix: &mut TextureMatrix) {
             .unwrap_or(&QUAKE_PALETTE)
             .colors;
         let (w, h) = (texture.header.width, texture.header.height);
-        let mut size = w;
+        let mut size = (w, h);
         let texture_data = texture
             .data
             .full
@@ -163,10 +157,10 @@ fn load_embedded_textures(bsp: &BspData, texture_matrix: &mut TextureMatrix) {
             .map(|indexed_colors| indexed_to_rgbau8(name, palette, indexed_colors));
 
         let Some(mut texture_data) = texture_data else {
-            texture_matrix.record_missing(id, w);
+            texture_matrix.record_missing(id, size);
             continue;
         };
 
-        texture_matrix.insert(id, w as usize, h as usize, texture_data);
+        texture_matrix.insert(name.clone(), id, size, texture_data);
     }
 }

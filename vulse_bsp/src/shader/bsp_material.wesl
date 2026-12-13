@@ -11,10 +11,9 @@ enable primitive_index;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> texture_flags: array<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> special_texture_kinds: array<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var<storage, read> texture_id_to_matrix_id: array<vec2u>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(4) var<storage, read> texture_id_to_uv_scale: array<vec2f>;
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(5) var texture_sampler: sampler;
-@group(constants::MATERIAL_BIND_GROUP) @binding(6) var textures: binding_array<texture_2d_array<f32>>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var texture_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var textures: binding_array<texture_2d_array<f32>>;
 
 const TEXTURE_NORMAL: u32 = 0;
 const TEXTURE_LIQUID: u32 = 1;
@@ -29,7 +28,6 @@ fn fragment(
   let texture_flags = texture_flags[primitive_index];
   let special_texture_kind = special_texture_kinds[primitive_index];
   let matrix_id = texture_id_to_matrix_id[texture_index];
-  let uv_scale = texture_id_to_uv_scale[texture_index];
 
   var pbr_input: PbrInput = pbr_input_new();
   pbr_input.V = pbr_functions::calculate_view(mesh.world_position, pbr_input.is_orthographic);
@@ -37,7 +35,7 @@ fn fragment(
 
   if special_texture_kind != TEXTURE_SKY {
     // Regular texture + lightmap
-    pbr_input.material.base_color = sample(matrix_id, mesh.uv, uv_scale);
+    pbr_input.material.base_color = sample(matrix_id, mesh.uv);
   } else {
     // Placeholder sky
     let normal = normalize(pbr_input.V * vec3f(1.0, 3.0, 1.0));
@@ -48,6 +46,6 @@ fn fragment(
   return pbr_functions::apply_pbr_lighting(pbr_input);
 }
 
-fn sample(id: vec2u, uv: vec2f, uv_scale: vec2f) -> vec4f {
-  return textureSample(textures[id.x], texture_sampler, uv * uv_scale, id.y);
+fn sample(id: vec2u, uv: vec2f) -> vec4f {
+  return textureSample(textures[id.x], texture_sampler, uv, id.y);
 }
