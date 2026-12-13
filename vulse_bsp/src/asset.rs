@@ -48,10 +48,17 @@ impl AssetLoader for BspLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let bsp = load_bsp(reader).await?;
-        let (meshes, lightmap) = mesh_bsp(&bsp);
+        let (meshes, lightmaps) = mesh_bsp(&bsp);
         let mut texture_matrix = TextureMatrix::default();
 
         load_embedded_textures(&bsp, &mut texture_matrix);
+
+        let lightmaps = lightmaps
+            .unwrap()
+            .into_iter()
+            .enumerate()
+            .map(|(i, l)| subasset(("Lightmap", 0, i), l, load_context))
+            .collect::<Vec<_>>();
 
         let texture_id_to_matrix_id =
             shader_buffer((0, 0), mem::take(&mut texture_matrix.ids), load_context);
@@ -61,7 +68,6 @@ impl AssetLoader for BspLoader {
             .enumerate()
             .map(|(i, image)| subasset(("TextureColumn", 0, i), image, load_context))
             .collect::<Vec<_>>();
-        let lightmap = subasset(("LightmapArray", 0, 0), lightmap.unwrap(), load_context);
         let meshes = meshes
             .into_iter()
             .enumerate()
@@ -75,7 +81,7 @@ impl AssetLoader for BspLoader {
                         &shader_buffer((4, j), parts.special_texture_kinds, load_context),
                         &texture_id_to_matrix_id,
                         textures.as_slice(),
-                        &lightmap,
+                        lightmaps.as_slice(),
                     ),
                     load_context,
                 );

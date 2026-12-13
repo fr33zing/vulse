@@ -15,6 +15,9 @@ enable primitive_index;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var texture_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var textures: binding_array<texture_2d_array<f32>>;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var lightmap_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var lightmaps: binding_array<texture_2d<f32>>;
+
 const TEXTURE_NORMAL: u32 = 0;
 const TEXTURE_LIQUID: u32 = 1;
 const TEXTURE_SKY: u32 = 2;
@@ -35,7 +38,8 @@ fn fragment(
 
   if special_texture_kind != TEXTURE_SKY {
     // Regular texture + lightmap
-    pbr_input.material.base_color = sample(matrix_id, mesh.uv);
+    let light = textureSample(lightmaps[0], lightmap_sampler, mesh.uv_b) * 64.0;
+    pbr_input.material.base_color = sample(matrix_id, mesh.uv) * light;
   } else {
     // Placeholder sky
     let normal = normalize(pbr_input.V * vec3f(1.0, 3.0, 1.0));

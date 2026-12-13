@@ -2,6 +2,7 @@ use avian3d::{debug_render::PhysicsDebugPlugin, prelude::*, PhysicsPlugins};
 use bevy::{
     app::ScheduleRunnerPlugin,
     asset::UnapprovedPathMode,
+    camera::Hdr,
     camera_controller::free_camera::{FreeCamera, FreeCameraPlugin},
     image::{ImageAddressMode, ImageFilterMode, ImageSamplerDescriptor},
     light::{cluster::ClusterConfig, Atmosphere, SunDisk},
@@ -61,8 +62,8 @@ fn main() {
 }
 
 fn setup_lights(mut commands: Commands, mut ambient_light: ResMut<GlobalAmbientLight>) {
-    // ambient_light.color = Color::WHITE;
-    // ambient_light.brightness = 350.0;
+    ambient_light.color = Color::WHITE;
+    ambient_light.brightness = 256.0;
 }
 
 fn update_lights(
@@ -106,5 +107,10 @@ fn setup_freecam(mut commands: Commands) {
             run_speed: 30.0,
             ..default()
         },
+        Projection::Perspective(PerspectiveProjection {
+            fov: 54f32.to_radians(),
+            ..default()
+        }),
+        Hdr::default(),
     ));
 }

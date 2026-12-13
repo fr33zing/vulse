@@ -31,7 +31,7 @@ use bevy::{
 use qbsp::data::texture::BspSurfaceFlags;
 
 const MATERIAL_SHADER_ASSET_PATH: &str = "embedded://vulse_bsp/shader/bsp_material.wesl";
-const MAX_TEXTURE_COUNT: usize = 16;
+const MAX_TEXTURE_COUNT: usize = 128;
 
 pub struct BspMaterialPlugin;
 
@@ -57,6 +57,7 @@ pub struct BspMaterial {
     special_texture_kinds: Handle<ShaderBuffer>,
     texture_id_to_matrix_id: Handle<ShaderBuffer>,
     textures: Vec<Handle<Image>>,
+    lightmaps: Vec<Handle<Image>>,
 }
 
 impl AsBindGroup for BspMaterial {
@@ -97,21 +98,33 @@ impl AsBindGroup for BspMaterial {
             }
         }
 
-        let mut images = vec![];
+        let mut texture_images = vec![];
         for handle in self.textures.iter().take(MAX_TEXTURE_COUNT) {
             match image_assets.get(handle) {
-                Some(image) => images.push(image),
+                Some(image) => texture_images.push(image),
                 None => return Err(AsBindGroupError::RetryNextUpdate),
             }
         }
-
-        let fallback_image = &fallback_image.d2_array;
-        let textures = vec![&fallback_image.texture_view; MAX_TEXTURE_COUNT];
-
+        let texture_fallback = &fallback_image.d2_array;
+        let textures = vec![&texture_fallback.texture_view; MAX_TEXTURE_COUNT];
         let mut textures: Vec<_> = textures.into_iter().map(|texture| &**texture).collect();
-
-        for (id, image) in images.into_iter().enumerate() {
+        for (id, image) in texture_images.into_iter().enumerate() {
             textures[id] = &image.texture_view;
+        }
+
+        let mut lightmap_images = vec![];
+        for handle in self.lightmaps.iter().take(MAX_TEXTURE_COUNT) {
+            match image_assets.get(handle) {
+                Some(image) => lightmap_images.push(image),
+                None => return Err(AsBindGroupError::RetryNextUpdate),
+            }
+        }
+        let lightmap_fallback = &fallback_image.d2;
+        let lightmaps = vec![&lightmap_fallback.texture_view; MAX_TEXTURE_COUNT];
+        let mut lightmaps: Vec<_> = lightmaps.into_iter().map(|texture| &**texture).collect();
+        let lightmap_sampler = lightmap_images[0].sampler.clone();
+        for (id, image) in lightmap_images.into_iter().enumerate() {
+            lightmaps[id] = &image.texture_view;
         }
 
         let buffer_bindings: Vec<_> = buffers
@@ -131,8 +144,10 @@ impl AsBindGroup for BspMaterial {
                 buffer_bindings[1].clone(),
                 buffer_bindings[2].clone(),
                 buffer_bindings[3].clone(),
-                &fallback_image.sampler,
-                &textures[..],
+                &texture_fallback.sampler,
+                textures.as_slice(),
+                &lightmap_sampler,
+                lightmaps.as_slice(),
             )),
         );
 
@@ -160,6 +175,12 @@ impl AsBindGroup for BspMaterial {
                 (
                     5,
                     texture_2d_array(TextureSampleType::Float { filterable: true })
+                        .count(NonZero::<u32>::new(MAX_TEXTURE_COUNT as u32).unwrap()),
+                ),
+                (6, sampler(SamplerBindingType::Filtering)),
+                (
+                    7,
+                    texture_2d(TextureSampleType::Float { filterable: true })
                         .count(NonZero::<u32>::new(MAX_TEXTURE_COUNT as u32).unwrap()),
                 ),
             ),
@@ -211,15 +232,16 @@ impl BspMaterial {
         texture_flags: &Handle<ShaderBuffer>,
         special_texture_kinds: &Handle<ShaderBuffer>,
         texture_id_to_matrix_id: &Handle<ShaderBuffer>,
-        images: &[Handle<Image>],
-        lightmaps: &Handle<Image>,
+        textures: &[Handle<Image>],
+        lightmaps: &[Handle<Image>],
     ) -> Self {
         Self {
             texture_indices: texture_indices.clone(),
             texture_flags: texture_flags.clone(),
             special_texture_kinds: special_texture_kinds.clone(),
             texture_id_to_matrix_id: texture_id_to_matrix_id.clone(),
-            textures: images.to_vec(),
+            textures: textures.to_vec(),
+            lightmaps: lightmaps.to_vec(),
         }
     }
 }

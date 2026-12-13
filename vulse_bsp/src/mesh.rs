@@ -54,9 +54,9 @@ fn parse_entities(data: &[u8]) {
     for byte in data {}
 }
 
-pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<Image>) {
+pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<Vec<Image>>) {
     let lightmap = lightmap(bsp);
-    let (lightmap_image, lightmap_uvs) = lightmap.map_or((None, None), |(a, b)| (Some(a), Some(b)));
+    let (lightmaps, lightmap_uvs) = lightmap.map_or((None, None), |(a, b)| (Some(a), Some(b)));
 
     let meshes = bsp
         .models
@@ -83,7 +83,7 @@ pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<Image>)
         })
         .collect();
 
-    (meshes, lightmap_image)
+    (meshes, lightmaps)
 }
 
 fn mesh_face(
@@ -164,11 +164,11 @@ fn surface_flags_from_texture_name(
     }
 }
 
-fn lightmap(bsp: &BspData) -> Option<(Image, HashMap<u32, SmallVec<[Vec2; 5]>>)> {
+fn lightmap(bsp: &BspData) -> Option<(Vec<Image>, HashMap<u32, SmallVec<[Vec2; 5]>>)> {
     let mut lightmap_atlas =
         bsp.compute_lightmap_atlas(PerSlotLightmapPacker::new(ComputeLightmapSettings {
-            max_width: 2048,
-            max_height: 2048,
+            max_width: 8192,
+            max_height: 8192,
             ..Default::default()
         }));
 
@@ -176,30 +176,25 @@ fn lightmap(bsp: &BspData) -> Option<(Image, HashMap<u32, SmallVec<[Vec2; 5]>>)>
         return None;
     };
 
-    let mut lightmaps = Image::new_fill(
-        Extent3d {
-            width: lightmap_atlas.data.slots[0].width(),
-            height: lightmap_atlas.data.slots[0].height(),
-            depth_or_array_layers: lightmap_atlas.data.slots.len() as u32,
-        },
-        TextureDimension::D2,
-        // TODO move pixels instead of copying
-        &lightmap_atlas
-            .data
-            .slots
-            .iter()
-            .fold(Vec::new(), |mut acc, image| {
-                let pixels = image
-                    .pixels()
-                    .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], 255])
-                    .collect::<Vec<_>>();
-                acc.extend(pixels);
-                acc
-            }),
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    lightmaps.sampler = ImageSampler::linear();
+    let lightmaps = lightmap_atlas.data.slots.clone().map(|x| {
+        let mut image = Image::new_fill(
+            Extent3d {
+                width: x.width(),
+                height: x.height(),
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            // TODO move pixels instead of copying
+            x.pixels()
+                .flat_map(|y| [y[0], y[1], y[2], 255])
+                .collect::<Vec<_>>()
+                .as_slice(),
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        image.sampler = ImageSampler::linear();
+        image
+    });
 
-    Some((lightmaps, lightmap_atlas.uvs))
+    Some((lightmaps.to_vec(), lightmap_atlas.uvs))
 }
