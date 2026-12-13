@@ -1,22 +1,37 @@
-use std::mem;
+use std::{mem, num::NonZero, prelude::v1::Result};
 
 use anyhow::{anyhow, ensure};
 use bevy::{
     asset::RenderAssetUsages,
     color::palettes::css,
-    material::{descriptor::RenderPipelineDescriptor, specialize::SpecializedMeshPipelineError},
+    ecs::system::{lifetimeless::SRes, SystemParamItem},
+    material::{
+        descriptor::{BindGroupLayoutDescriptor, RenderPipelineDescriptor},
+        specialize::SpecializedMeshPipelineError,
+    },
     mesh::MeshVertexBufferLayoutRef,
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
-        render_resource::{AsBindGroup, Extent3d, Face::Back, TextureDimension, TextureFormat},
-        storage::ShaderBuffer,
+        material_bind_groups::FallbackBuffer,
+        render_asset::RenderAssets,
+        render_resource::{
+            binding_types::*, AsBindGroup, AsBindGroupError, BindGroupBuilder, BindGroupEntries,
+            BindGroupEntry, BindGroupLayout, BindGroupLayoutEntries, BindGroupLayoutEntry,
+            BindingResource, BindingResources, BindlessSlabResourceLimit, BufferBinding, Extent3d,
+            Face::Back, OwnedBindingResource, PipelineCache, PreparedBindGroup, SamplerBindingType,
+            ShaderStages, TextureDimension, TextureFormat, TextureSampleType, TextureView,
+        },
+        renderer::RenderDevice,
+        storage::{GpuShaderBuffer, ShaderBuffer},
+        texture::{FallbackImage, GpuImage},
     },
     shader::ShaderRef,
 };
 use qbsp::data::texture::BspSurfaceFlags;
 
 const MATERIAL_SHADER_ASSET_PATH: &str = "embedded://vulse_bsp/shader/bsp_material.wesl";
+const MAX_TEXTURE_COUNT: usize = 16;
 
 pub struct BspMaterialPlugin;
 
@@ -35,34 +50,137 @@ pub struct BspMaterialParts {
 
 // TODO pack texture flags and special texture kind?
 
-#[derive(Default, Asset, TypePath, AsBindGroup, Debug, Clone)]
+#[derive(Default, Asset, TypePath, Debug, Clone)]
 pub struct BspMaterial {
-    #[storage(0, read_only)]
     texture_indices: Handle<ShaderBuffer>,
-    #[storage(1, read_only)]
     texture_flags: Handle<ShaderBuffer>,
-    #[storage(2, read_only)]
     special_texture_kinds: Handle<ShaderBuffer>,
-    #[storage(3, read_only)]
     texture_id_to_matrix_id: Handle<ShaderBuffer>,
-    #[storage(4, read_only)]
     texture_id_to_uv_scale: Handle<ShaderBuffer>,
+    textures: Vec<Handle<Image>>,
+}
 
-    #[sampler(5)]
-    #[texture(6, dimension = "2d_array")]
-    textures16: Handle<Image>,
-    #[texture(7, dimension = "2d_array")]
-    textures32: Handle<Image>,
-    #[texture(8, dimension = "2d_array")]
-    textures64: Handle<Image>,
-    #[texture(9, dimension = "2d_array")]
-    textures128: Handle<Image>,
-    #[texture(10, dimension = "2d_array")]
-    textures256: Handle<Image>,
+impl AsBindGroup for BspMaterial {
+    type Data = ();
+    type Param = (SRes<RenderAssets<GpuImage>>, SRes<FallbackImage>);
 
-    #[sampler(11)]
-    #[texture(12, dimension = "2d_array")]
-    lightmaps: Handle<Image>,
+    fn label() -> &'static str {
+        "bsp_material_bind_group"
+    }
+
+    fn bind_group_data(&self) -> Self::Data {
+        ()
+    }
+
+    fn as_bind_group(
+        &self,
+        layout: &BindGroupLayoutDescriptor,
+        render_device: &RenderDevice,
+        pipeline_cache: &PipelineCache,
+        _: &FallbackBuffer,
+        shader_buffer_assets: &RenderAssets<GpuShaderBuffer>,
+        param: &mut SystemParamItem<'_, '_, Self::Param>,
+    ) -> Result<PreparedBindGroup, AsBindGroupError> {
+        let (image_assets, fallback_image) = param;
+
+        let buffer_handles = [
+            self.texture_indices.clone(),
+            self.texture_flags.clone(),
+            self.special_texture_kinds.clone(),
+            self.texture_id_to_matrix_id.clone(),
+            self.texture_id_to_uv_scale.clone(),
+        ];
+
+        let mut buffers = vec![];
+        for handle in buffer_handles {
+            match shader_buffer_assets.get(&handle) {
+                Some(buffer) => buffers.push(buffer),
+                None => return Err(AsBindGroupError::RetryNextUpdate),
+            }
+        }
+
+        let mut images = vec![];
+        for handle in self.textures.iter().take(MAX_TEXTURE_COUNT) {
+            match image_assets.get(handle) {
+                Some(image) => images.push(image),
+                None => return Err(AsBindGroupError::RetryNextUpdate),
+            }
+        }
+
+        let fallback_image = &fallback_image.d2_array;
+        let textures = vec![&fallback_image.texture_view; MAX_TEXTURE_COUNT];
+
+        let mut textures: Vec<_> = textures.into_iter().map(|texture| &**texture).collect();
+
+        for (id, image) in images.into_iter().enumerate() {
+            textures[id] = &image.texture_view;
+        }
+
+        let buffer_bindings: Vec<_> = buffers
+            .into_iter()
+            .map(|b| BufferBinding {
+                buffer: &b.buffer,
+                offset: 0,
+                size: None,
+            })
+            .collect();
+
+        let bind_group = render_device.create_bind_group(
+            Self::label(),
+            &pipeline_cache.get_bind_group_layout(layout),
+            &BindGroupEntries::sequential((
+                buffer_bindings[0].clone(),
+                buffer_bindings[1].clone(),
+                buffer_bindings[2].clone(),
+                buffer_bindings[3].clone(),
+                buffer_bindings[4].clone(),
+                &fallback_image.sampler,
+                &textures[..],
+            )),
+        );
+
+        Ok(PreparedBindGroup {
+            bindings: BindingResources(vec![]), // TODO WHY EMPTY
+            bind_group,
+        })
+    }
+
+    fn bind_group_layout_entries(
+        render_device: &RenderDevice,
+        force_no_bindless: bool,
+    ) -> Vec<BindGroupLayoutEntry>
+    where
+        Self: Sized,
+    {
+        BindGroupLayoutEntries::with_indices(
+            ShaderStages::FRAGMENT,
+            (
+                (0, storage_buffer_read_only::<u32>(false)),
+                (1, storage_buffer_read_only::<u32>(false)),
+                (2, storage_buffer_read_only::<u32>(false)),
+                (3, storage_buffer_read_only::<UVec2>(false)),
+                (4, storage_buffer_read_only::<Vec2>(false)),
+                (5, sampler(SamplerBindingType::Filtering)),
+                (
+                    6,
+                    texture_2d_array(TextureSampleType::Float { filterable: true })
+                        .count(NonZero::<u32>::new(MAX_TEXTURE_COUNT as u32).unwrap()),
+                ),
+            ),
+        )
+        .to_vec()
+    }
+
+    fn build_bind_group(
+        &self,
+        _layout: &BindGroupLayout,
+        _render_device: &RenderDevice,
+        _param: &mut SystemParamItem<'_, '_, Self::Param>,
+        _force_no_bindless: bool,
+        _output: &mut BindGroupBuilder,
+    ) -> Result<(), AsBindGroupError> {
+        Err(AsBindGroupError::CreateBindGroupDirectly)
+    }
 }
 
 impl Material for BspMaterial {
@@ -108,13 +226,7 @@ impl BspMaterial {
             texture_id_to_matrix_id: texture_id_to_matrix_id.clone(),
             texture_id_to_uv_scale: texture_id_to_uv_scale.clone(),
 
-            textures16: images[0].clone(),
-            textures32: images[1].clone(),
-            textures64: images[2].clone(),
-            textures128: images[3].clone(),
-            textures256: images[4].clone(),
-
-            lightmaps: lightmaps.clone(),
+            textures: images.to_vec(),
         }
     }
 }

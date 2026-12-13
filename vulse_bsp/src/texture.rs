@@ -82,6 +82,10 @@ impl TextureMatrix {
         let mut uv_scale = Vec2::ONE;
         let mut size = width.max(height);
 
+        if size > 256 {
+            return;
+        }
+
         if width != height || !size.is_power_of_two() {
             let from_size = size;
             size = size.next_power_of_two();
