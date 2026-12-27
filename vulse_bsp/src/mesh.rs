@@ -46,6 +46,13 @@ pub struct BspMeshParts {
     pub material_parts: BspMaterialParts,
 }
 
+#[derive(Default, Debug)]
+pub struct BspLightmap {
+    pub size: Vec2,
+    pub images: Vec<Image>,
+    pub uvs: HashMap<u32, SmallVec<[Vec2; 5]>>,
+}
+
 const SCALE: Vec3 = Vec3::splat(1.0 / 39.37008);
 const ROTATION_AXIS: Vec3 = Vec3::X;
 const ROTATION: f32 = PI / -2.0;
@@ -54,9 +61,9 @@ fn parse_entities(data: &[u8]) {
     for byte in data {}
 }
 
-pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<Vec<Image>>) {
+pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<BspLightmap>) {
     let lightmap = lightmap(bsp);
-    let (lightmaps, lightmap_uvs) = lightmap.map_or((None, None), |(a, b)| (Some(a), Some(b)));
+    let lightmap_uvs = lightmap.as_ref().map(|x| &x.uvs);
 
     let meshes = bsp
         .models
@@ -64,11 +71,10 @@ pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<Vec<Ima
         .map(|model| {
             let mut parts = BspMeshParts::default();
 
-            (model.first_face..model.first_face + model.num_faces).for_each(|face_index| {
-                mesh_face(&bsp, lightmap_uvs.as_ref(), face_index, &mut parts)
-            });
+            (model.first_face..model.first_face + model.num_faces)
+                .for_each(|face_index| mesh_face(&bsp, lightmap_uvs, face_index, &mut parts));
 
-            let mesh = Mesh::new(
+            let mut mesh = Mesh::new(
                 PrimitiveTopology::TriangleList,
                 RenderAssetUsages::default(),
             )
@@ -79,11 +85,12 @@ pub fn mesh_bsp(bsp: &BspData) -> (Vec<(Mesh, BspMaterialParts)>, Option<Vec<Ima
             .with_inserted_indices(Indices::U32(parts.indices))
             .scaled_by(SCALE)
             .rotated_by(Quat::from_axis_angle(ROTATION_AXIS, ROTATION));
+
             (mesh, parts.material_parts)
         })
         .collect();
 
-    (meshes, lightmaps)
+    (meshes, lightmap)
 }
 
 fn mesh_face(
@@ -164,11 +171,12 @@ fn surface_flags_from_texture_name(
     }
 }
 
-fn lightmap(bsp: &BspData) -> Option<(Vec<Image>, HashMap<u32, SmallVec<[Vec2; 5]>>)> {
+fn lightmap(bsp: &BspData) -> Option<BspLightmap> {
     let mut lightmap_atlas =
         bsp.compute_lightmap_atlas(PerSlotLightmapPacker::new(ComputeLightmapSettings {
-            max_width: 8192,
-            max_height: 8192,
+            max_width: 2048,
+            max_height: 2048,
+            extrusion: 2,
             ..Default::default()
         }));
 
@@ -196,5 +204,11 @@ fn lightmap(bsp: &BspData) -> Option<(Vec<Image>, HashMap<u32, SmallVec<[Vec2; 5
         image
     });
 
-    Some((lightmaps.to_vec(), lightmap_atlas.uvs))
+    let dimensions = lightmap_atlas.data.slots[0].dimensions();
+
+    Some(BspLightmap {
+        size: Vec2::new(dimensions.0 as f32, dimensions.1 as f32),
+        images: lightmaps.to_vec(),
+        uvs: lightmap_atlas.uvs,
+    })
 }

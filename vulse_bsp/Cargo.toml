@@ -5,10 +5,10 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.105"
-bevy = { version = "0.20.1", default-features = false, features = [ "3d" ] }
+bevy = { version = "0.20.1", default-features = false, features = [ "3d", "2d" ] }
 bytemuck = "1.25.2"
-ogre = "0.1.7"
 qbsp = "0.17.0"
+rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 strum = { version = "0.28.0", features = ["derive"] }

@@ -25,7 +25,9 @@ use qbsp::{
     BspData, BspParseInput, BspParseSettings, QUAKE_PALETTE,
 };
 
-use crate::{material::BspMaterialParts, mesh_bsp, texture::TextureMatrix, BspMaterial};
+use crate::{
+    material::BspMaterialParts, mesh::BspLightmap, mesh_bsp, texture::TextureMatrix, BspMaterial,
+};
 
 #[derive(Asset, TypePath, Debug)]
 pub struct Bsp {
@@ -48,13 +50,14 @@ impl AssetLoader for BspLoader {
         load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let bsp = load_bsp(reader).await?;
-        let (meshes, lightmaps) = mesh_bsp(&bsp);
+        let (meshes, lightmap) = mesh_bsp(&bsp);
         let mut texture_matrix = TextureMatrix::default();
 
         load_embedded_textures(&bsp, &mut texture_matrix);
 
-        let lightmaps = lightmaps
+        let lightmaps = lightmap
             .unwrap()
+            .images
             .into_iter()
             .enumerate()
             .map(|(i, l)| subasset(("Lightmap", 0, i), l, load_context))

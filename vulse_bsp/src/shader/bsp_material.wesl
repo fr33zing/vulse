@@ -36,18 +36,17 @@ fn fragment(
   pbr_input.V = pbr_functions::calculate_view(mesh.world_position, pbr_input.is_orthographic);
   pbr_input.material.perceptual_roughness = 1.0;
 
-  if special_texture_kind != TEXTURE_SKY {
-    // Regular texture + lightmap
-    let light = textureSample(lightmaps[0], lightmap_sampler, mesh.uv_b) * 64.0;
-    pbr_input.material.base_color = sample(matrix_id, mesh.uv) * light;
-  } else {
+  if special_texture_kind == TEXTURE_SKY {
     // Placeholder sky
     let normal = normalize(pbr_input.V * vec3f(1.0, 3.0, 1.0));
     let uv = vec2f(dot(normal, vec3f(0, 0, 1)), dot(normal, vec3f(1, 0, 0)));
-    pbr_input.material.base_color = vec4f(0.0, uv.x, uv.y, 1.0);
+    return vec4f(0.0, uv.x, uv.y, 1.0);
   }
 
-  return pbr_functions::apply_pbr_lighting(pbr_input);
+  let light = textureSample(lightmaps[0], lightmap_sampler, mesh.uv_b) * 64.0;
+  pbr_input.material.base_color = sample(matrix_id, mesh.uv) * light;
+  let lit = pbr_functions::apply_pbr_lighting(pbr_input);
+  return pbr_functions::main_pass_post_lighting_processing(pbr_input, lit);
 }
 
 fn sample(id: vec2u, uv: vec2f) -> vec4f {

@@ -7,7 +7,10 @@ use bevy::{
     image::{ImageAddressMode, ImageFilterMode, ImageSamplerDescriptor},
     light::{cluster::ClusterConfig, Atmosphere, SunDisk},
     prelude::*,
-    render::{pipelined_rendering::PipelinedRenderingPlugin, storage::ShaderBuffer},
+    render::{
+        pipelined_rendering::PipelinedRenderingPlugin, render_resource::BlendState,
+        storage::ShaderBuffer,
+    },
     window::PresentMode,
 };
 use clap::Parser;
@@ -62,8 +65,8 @@ fn main() {
 }
 
 fn setup_lights(mut commands: Commands, mut ambient_light: ResMut<GlobalAmbientLight>) {
-    ambient_light.color = Color::WHITE;
-    ambient_light.brightness = 256.0;
+    //ambient_light.color = Color::WHITE;
+    //ambient_light.brightness = 0.0;
 }
 
 fn update_lights(
@@ -111,6 +114,12 @@ fn setup_freecam(mut commands: Commands) {
             fov: 54f32.to_radians(),
             ..default()
         }),
-        Hdr::default(),
+        Camera {
+            output_mode: bevy::camera::CameraOutputMode::Write {
+                blend_state: Some(BlendState::REPLACE),
+                clear_color: ClearColorConfig::Default,
+            },
+            ..default()
+        },
     ));
 }
