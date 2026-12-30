@@ -1,4 +1,5 @@
 mod asset;
+mod entities;
 mod material;
 mod mesh;
 mod plugin;

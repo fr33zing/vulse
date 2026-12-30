@@ -1,6 +1,6 @@
 use std::mem;
 
-use crate::{Bsp, BspMaterial};
+use crate::{entities::EntityRegistry, Bsp, BspMaterial};
 
 use bevy::{
     image::{ImageAddressMode, ImageFilterMode, ImageSamplerDescriptor},
@@ -43,18 +43,12 @@ fn spawn_scenes(
 
         bsp_scene.spawned = true;
 
-        for (mesh, material) in bsp.meshes.clone() {
-            commands.spawn((BspMesh, Mesh3d(mesh), MeshMaterial3d(material)));
-            // commands.spawn((
-            //     BspMesh,
-            //     Mesh3d(mesh),
-            //     MeshMaterial3d(temp_materials.add(StandardMaterial {
-            //         lightmap_exposure: 250.0,
-            //         ..default()
-            //     })),
-            // ));
+        // for (mesh, material) in bsp.meshes.clone() {
+        //     let entity = commands.spawn((BspMesh, Mesh3d(mesh), MeshMaterial3d(material)));
+        //     models.push(entity.id());
+        // }
 
-            // break; // TODO
-        }
+        let entity_registry = EntityRegistry::default();
+        entity_registry.spawn_all(&mut commands, bsp);
     }
 }

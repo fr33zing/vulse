@@ -26,13 +26,15 @@ use qbsp::{
 };
 
 use crate::{
-    material::BspMaterialParts, mesh::BspLightmap, mesh_bsp, texture::TextureMatrix, BspMaterial,
+    entities::parse_entities, material::BspMaterialParts, mesh::BspLightmap, mesh_bsp,
+    texture::TextureMatrix, BspMaterial,
 };
 
 #[derive(Asset, TypePath, Debug)]
 pub struct Bsp {
     pub data: BspData,
     pub meshes: Vec<(Handle<Mesh>, Handle<BspMaterial>)>,
+    pub entities: Vec<HashMap<String, String>>,
 }
 
 #[derive(Default, TypePath)]
@@ -93,7 +95,13 @@ impl AssetLoader for BspLoader {
             })
             .collect::<Vec<_>>();
 
-        Ok(Bsp { data: bsp, meshes })
+        let entities = parse_entities(&bsp.entities);
+
+        Ok(Bsp {
+            data: bsp,
+            meshes,
+            entities,
+        })
     }
 
     fn extensions(&self) -> &[&str] {
