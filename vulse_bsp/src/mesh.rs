@@ -27,7 +27,10 @@ use qbsp::{
     BspData,
 };
 
-use crate::material::BspMaterialParts;
+use crate::{
+    convert::{ROTATION, ROTATION_AXIS, SCALE},
+    material::BspMaterialParts,
+};
 
 #[repr(u32)]
 enum SpecialTextureKind {
@@ -52,10 +55,6 @@ pub struct BspLightmap {
     pub images: Vec<Image>,
     pub uvs: HashMap<u32, SmallVec<[Vec2; 5]>>,
 }
-
-const SCALE: Vec3 = Vec3::splat(1.0 / 39.37008);
-const ROTATION_AXIS: Vec3 = Vec3::X;
-const ROTATION: f32 = PI / -2.0;
 
 fn parse_entities(data: &[u8]) {
     for byte in data {}

@@ -98,28 +98,44 @@ fn setup_world(
     });
 }
 
-fn setup_freecam(mut commands: Commands) {
-    commands.spawn((
-        Msaa::Off,
-        Camera3d::default(),
-        Transform::from_xyz(0.0, 1.0, 0.0).looking_to(Vec3::Z, Vec3::Y),
-        FreeCamera {
-            sensitivity: 0.2,
-            friction: 25.0,
-            walk_speed: 10.0,
-            run_speed: 30.0,
-            ..default()
-        },
-        Projection::Perspective(PerspectiveProjection {
-            fov: 54f32.to_radians(),
-            ..default()
-        }),
-        Camera {
-            output_mode: bevy::camera::CameraOutputMode::Write {
-                blend_state: Some(BlendState::REPLACE),
-                clear_color: ClearColorConfig::Default,
+fn setup_freecam(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let sphere = commands
+        .spawn((
+            Transform::from_translation(Vec3::Z * -4.0),
+            Mesh3d(meshes.add(Sphere::default())),
+            MeshMaterial3d(materials.add(StandardMaterial::default())),
+        ))
+        .id();
+
+    let camera = commands
+        .spawn((
+            Msaa::Off,
+            Camera3d::default(),
+            Transform::from_xyz(0.0, 1.0, 0.0).looking_to(Vec3::Z, Vec3::Y),
+            FreeCamera {
+                sensitivity: 0.2,
+                friction: 25.0,
+                walk_speed: 10.0,
+                run_speed: 30.0,
+                ..default()
             },
-            ..default()
-        },
-    ));
+            Projection::Perspective(PerspectiveProjection {
+                fov: 54f32.to_radians(),
+                ..default()
+            }),
+            Camera {
+                output_mode: bevy::camera::CameraOutputMode::Write {
+                    blend_state: Some(BlendState::REPLACE),
+                    clear_color: ClearColorConfig::Default,
+                },
+                ..default()
+            },
+        ))
+        .id();
+
+    commands.entity(camera).add_child(sphere);
 }

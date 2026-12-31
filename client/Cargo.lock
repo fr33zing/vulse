@@ -6159,6 +6159,7 @@ name = "vulse_bsp"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "avian3d",
  "bevy",
  "bytemuck",
  "qbsp",
