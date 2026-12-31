@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+
+from tempfile import TemporaryDirectory
+from pathlib import Path
+import subprocess
+
+root_dir = Path(__file__).parent.parent
+src_dir = root_dir / "client" / "src" / "assets" / "textures"
+archive_file = root_dir / "trenchbroom" / "assets" / "textures.zip"
+archive_file.parent.mkdir(parents=True, exist_ok=True)
+print(f"source: {src_dir}")
+print(f"output archive: {archive_file}")
+print("-- textures --")
+with TemporaryDirectory() as tmp_dir:
+    dst_dir = Path(tmp_dir) / "textures"
+    dst_dir.mkdir()
+    for xcf_file in src_dir.glob("**/*.xcf"):
+        png_file = (dst_dir / xcf_file.relative_to(src_dir)).with_suffix(".png")
+        png_file.parent.mkdir(parents=True, exist_ok=True)
+        print(str(png_file.relative_to(dst_dir))[:-4], end=" ")
+        subprocess.run(["magick", xcf_file, "-layers", "merge",  png_file])
+    subprocess.run(["zip", "-rq", archive_file, "textures"], cwd=tmp_dir);
+    print()
